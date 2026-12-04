@@ -14,6 +14,7 @@ import com.google.android.gms.common.api.ApiException;
 import com.google.firebase.auth.*;
 import com.google.firebase.firestore.*;
 import com.google.firebase.storage.*;
+import com.google.firebase.messaging.FirebaseMessaging;
 import java.util.*;
 import java.text.*;
 
@@ -54,6 +55,11 @@ public class MainActivity extends AppCompatActivity {
         FirebaseUser u=auth.getCurrentUser(); if(u==null)return;
         uid=u.getUid(); displayName=u.getDisplayName()==null?"Pengguna":u.getDisplayName();
         photoUrl=u.getPhotoUrl()==null?"":u.getPhotoUrl().toString();
+        FirebaseMessaging.getInstance().getToken().addOnSuccessListener(token->{
+            Map<String,Object> profile=new HashMap<>();profile.put("uid",uid);profile.put("name",displayName);
+            profile.put("email",u.getEmail());profile.put("photoUrl",photoUrl);profile.put("fcmToken",token);
+            db.collection("users").document(uid).set(profile,SetOptions.merge());
+        });
         u.getIdToken(true).addOnSuccessListener(token->{admin=Boolean.TRUE.equals(token.getClaims().get("admin"));render();})
           .addOnFailureListener(e->{admin=false;render();});
     }
