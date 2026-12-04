@@ -104,6 +104,8 @@ public class MainActivity extends AppCompatActivity {
                 card(d.getString("title")==null?"Pertandingan":d.getString("title"),(date==null?"Waktu belum ditentukan":date)+"\n"+(teams==null?"Empat tim":teams)+"\n"+(status==null?"Terjadwal":status));
                 if(d.getString("roomId")!=null && (admin || Boolean.TRUE.equals(d.getBoolean("roomVisible"))))
                     card("INFORMASI ROOM","ID: "+d.getString("roomId")+"\nKata sandi: "+(d.getString("roomPassword")==null?"—":d.getString("roomPassword")));
+                if(admin){TextView visibility=button(Boolean.TRUE.equals(d.getBoolean("roomVisible"))?"SEMBUNYIKAN ROOM":"TAMPILKAN ROOM");
+                    body.addView(visibility);visibility.setOnClickListener(v->d.getReference().update("roomVisible",!Boolean.TRUE.equals(d.getBoolean("roomVisible"))));}
             }
         });
     }
