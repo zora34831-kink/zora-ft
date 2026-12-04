@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "916496445759",
+    "project_id": "zoraft-8816b",
+    "storage_bucket": "zoraft-8816b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:916496445759:android:87191583cd082a5aabe38a",
+        "android_client_info": {
+          "package_name": "com.zoraft.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAoQtYleha3eW3REronN6VvplGJ1vgfPH8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
