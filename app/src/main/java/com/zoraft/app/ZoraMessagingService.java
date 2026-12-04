@@ -12,6 +12,13 @@ import com.google.firebase.messaging.RemoteMessage;
 public class ZoraMessagingService extends FirebaseMessagingService {
     private static final String CHANNEL = "zora_ft_updates";
 
+    @Override public void onNewToken(String token) {
+        if (com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser() != null) {
+            String uid = com.google.firebase.auth.FirebaseAuth.getInstance().getCurrentUser().getUid();
+            com.google.firebase.firestore.FirebaseFirestore.getInstance().collection("users").document(uid).update("fcmToken", token);
+        }
+    }
+
     @Override public void onMessageReceived(RemoteMessage message) {
         String title = message.getNotification() != null && message.getNotification().getTitle() != null
             ? message.getNotification().getTitle() : "ZORA FT";
