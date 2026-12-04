@@ -1,26 +1,49 @@
 # ZORA FT
 
-Aplikasi Android turnamen Free Fire Clash Squad.
+Aplikasi Android turnamen Free Fire Clash Squad. Pengembang: **Zora Dev**.
 
-- Nama aplikasi: ZORA FT
-- Pengembang: Zora Dev
-- Teknologi: Android Java + XML
-- Tema: hitam dan putih, dapat diganti dan tersimpan otomatis
-- Bahasa antarmuka: Indonesia
+## Fitur yang disiapkan
+- Masuk menggunakan akun Google melalui Firebase Authentication.
+- Chat global real-time.
+- Jadwal FT, informasi room, dan panel admin.
+- Klasemen kemenangan dan catatan juara.
+- Chat pribadi pengguna dengan admin manusia.
+- Grup privat yang dibuat admin dan dibatasi berdasarkan UID anggota.
+- Tema hitam / putih dengan pilihan tersimpan.
+- Informasi aplikasi dan pemeriksaan versi melalui `update.json`.
 
-## Membuka di AndroidIDE
-1. Unduh atau kloning repositori.
+## Buka di AndroidIDE
+1. Unduh repositori sebagai ZIP atau kloning.
 2. Buka folder proyek di AndroidIDE.
-3. Sinkronkan Gradle.
-4. Bangun APK melalui menu Build.
+3. Buat proyek Firebase di Firebase Console.
+4. Tambahkan aplikasi Android dengan ID `com.zoraft.app`.
+5. Unduh `google-services.json` dan letakkan di folder `app/`.
+6. Aktifkan Google sebagai penyedia di Firebase Authentication.
+7. Buat Cloud Firestore dan Storage.
+8. Publikasikan `firestore.rules` dan `storage.rules`.
+9. Sinkronkan Gradle dan bangun APK.
 
-## Firebase
-Buat proyek Firebase dan daftarkan aplikasi dengan ID `com.zoraft.app`. Siapkan Authentication, Cloud Firestore, Storage, dan Cloud Messaging. Tambahkan `google-services.json` ke folder `app/` dan aktifkan plugin Google Services sebelum menghubungkan layanan Firebase di kode.
+## Penting: konfigurasi admin
+Akses admin menggunakan Firebase custom claim `admin: true`. Berikan claim dari lingkungan tepercaya menggunakan Firebase Admin SDK. Jangan pernah menambahkan cara menjadikan diri admin dari aplikasi Android. Setelah claim diberikan, pengguna perlu keluar dan masuk kembali agar token diperbarui.
 
-Aturan awal Firestore tersedia di `firestore.rules`. Tinjau sebelum dipakai. Klaim admin harus diberikan melalui Firebase Admin SDK atau lingkungan tepercaya, bukan dari aplikasi pengguna.
+Contoh pemberian claim (jalankan hanya di server/admin tepercaya):
+```js
+await getAuth().setCustomUserClaims("UID_ADMIN", { admin: true });
+```
 
-## Pembaruan APK
-Aplikasi membaca `update.json` dari cabang utama repositori. Isi `download_url` dengan tautan APK rilis GitHub setelah APK tersedia. Naikkan `version` dan `version_code` pada setiap rilis.
+## Pemeriksaan pembaruan
+Aplikasi membaca `update.json` di cabang utama. Setiap rilis:
+1. Naikkan `version` dan `version_code`.
+2. Unggah APK ke GitHub Releases.
+3. Isi `download_url` dengan tautan unduh rilis yang benar.
+4. Isi `notes` dengan catatan versi.
 
-## Status implementasi
-Kerangka Android, navigasi, halaman awal, pilihan tema, dan pemeriksa manifest pembaruan sudah disiapkan. Chat global, autentikasi Google, jadwal dan klasemen daring, grup privat, serta pesan langsung admin belum aktif sampai konfigurasi dan integrasi Firebase diselesaikan.
+## Format turnamen
+Clash Squad, BO1, empat tim, dua semifinal dan satu final. Hanya satu Juara 1 dicatat.
+
+## Batasan yang harus diselesaikan sebelum rilis publik
+- Konfigurasi Firebase milik pengembang belum disertakan dalam repositori.
+- Klaim admin harus diberikan melalui Firebase Admin SDK.
+- Notifikasi push FCM perlu layanan pengiriman tepercaya dan token perangkat.
+- Unggah foto, status pesan terkirim/terbaca, moderasi lanjutan, dan alur instalasi APK perlu pengujian perangkat.
+- Aplikasi perlu diuji dan dibangun di AndroidIDE dengan `google-services.json` yang valid.
