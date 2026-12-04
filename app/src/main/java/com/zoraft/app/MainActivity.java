@@ -38,6 +38,8 @@ public class MainActivity extends AppCompatActivity {
     @Override public void onCreate(Bundle b) {
         super.onCreate(b);
         setContentView(R.layout.activity_main);
+        if(android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},900);
         root=findViewById(R.id.rootLayout); nav=findViewById(R.id.navigationBar); content=findViewById(R.id.contentFrame);
         light=getPreferences(0).getBoolean("light_theme",false);
         findViewById(R.id.themeButton).setOnClickListener(v->{light=!light;getPreferences(0).edit().putBoolean("light_theme",light).apply();render();});
