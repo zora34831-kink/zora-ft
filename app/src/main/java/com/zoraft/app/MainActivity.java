@@ -41,9 +41,12 @@ public class MainActivity extends AppCompatActivity {
         light=getPreferences(0).getBoolean("light_theme",false);
         findViewById(R.id.themeButton).setOnClickListener(v->{light=!light;getPreferences(0).edit().putBoolean("light_theme",light).apply();render();});
         auth=FirebaseAuth.getInstance(); db=FirebaseFirestore.getInstance();
-        GoogleSignInOptions options=new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
-            .requestIdToken(getString(R.string.default_web_client_id)).requestEmail().build();
-        googleClient=GoogleSignIn.getClient(this,options);
+        int webClientId=getResources().getIdentifier("default_web_client_id","string",getPackageName());
+        if(webClientId!=0){
+            GoogleSignInOptions options=new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestIdToken(getString(webClientId)).requestEmail().build();
+            googleClient=GoogleSignIn.getClient(this,options);
+        }
         if(auth.getCurrentUser()!=null) loadAccount(); else render();
     }
 
@@ -82,14 +85,14 @@ public class MainActivity extends AppCompatActivity {
         listenHomeSchedule(); listenHomeWinner();
         card("KOMUNITAS","Bergabunglah dalam Chat Global dan grup khusus.");
         card("PENGEMBANG","Zora Dev");
-        Button info=button("INFO APK (i)");body.addView(info);info.setOnClickListener(v->infoDialog());
-        Button update=button("CEK PEMBARUAN");body.addView(update);update.setOnClickListener(v->checkUpdate());
-        if(auth.getCurrentUser()==null){Button login=button("MASUK DENGAN GOOGLE");body.addView(login);login.setOnClickListener(v->signIn());}
+        TextView info=button("INFO APK (i)");body.addView(info);info.setOnClickListener(v->infoDialog());
+        TextView update=button("CEK PEMBARUAN");body.addView(update);update.setOnClickListener(v->checkUpdate());
+        if(auth.getCurrentUser()==null){TextView login=button("MASUK DENGAN GOOGLE");body.addView(login);login.setOnClickListener(v->signIn());}
     }
 
     private void schedule(){
         text("JADWAL FT",27,fg,true);text("Pertandingan Clash Squad • BO1",14,muted,false);
-        if(admin){Button add=button("TAMBAH JADWAL");body.addView(add);add.setOnClickListener(v->addScheduleDialog());}
+        if(admin){TextView add=button("TAMBAH JADWAL");body.addView(add);add.setOnClickListener(v->addScheduleDialog());}
         if(scheduleListener!=null)scheduleListener.remove();
         scheduleListener=db.collection("tournaments").orderBy("dateTime",Query.Direction.ASCENDING).addSnapshotListener((snap,e)->{
             if(e!=null||snap==null)return; if(!page.equals("Jadwal"))return;
@@ -118,7 +121,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void chat(){
         text("CHAT GLOBAL",27,fg,true);
-        if(auth.getCurrentUser()==null){card("MASUK DIPERLUKAN","Masuk dengan Google untuk membaca dan mengirim pesan.");Button l=button("MASUK DENGAN GOOGLE");body.addView(l);l.setOnClickListener(v->signIn());return;}
+        if(auth.getCurrentUser()==null){card("MASUK DIPERLUKAN","Masuk dengan Google untuk membaca dan mengirim pesan.");TextView l=button("MASUK DENGAN GOOGLE");body.addView(l);l.setOnClickListener(v->signIn());return;}
         LinearLayout messages=new LinearLayout(this);messages.setOrientation(1);body.addView(messages);
         EditText input=edit("Tulis pesan...");
         Button send=button("KIRIM PESAN");body.addView(input);body.addView(send);
@@ -139,12 +142,12 @@ public class MainActivity extends AppCompatActivity {
     private void profile(){
         text("PROFIL",27,fg,true);
         if(auth.getCurrentUser()==null){card("BELUM MASUK","Masuk menggunakan akun Google untuk memakai fitur komunitas.");Button l=button("MASUK DENGAN GOOGLE");body.addView(l);l.setOnClickListener(v->signIn());}
-        else{card("AKUN",displayName+"\n"+auth.getCurrentUser().getEmail());Button out=button("KELUAR");body.addView(out);out.setOnClickListener(v->{auth.signOut();googleClient.signOut();admin=false;render();});}
+        else{card("AKUN",displayName+"\n"+auth.getCurrentUser().getEmail());TextView out=button("KELUAR");body.addView(out);out.setOnClickListener(v->{auth.signOut();googleClient.signOut();admin=false;render();});}
         card("TAMPILAN","Mode hitam atau putih dapat diganti kapan saja melalui tombol GANTI TEMA.");
-        Button help=button("HUBUNGI ADMIN");body.addView(help);help.setOnClickListener(v->adminChatDialog());
+        TextView help=button("HUBUNGI ADMIN");body.addView(help);help.setOnClickListener(v->adminChatDialog());
         Button info=button("INFO APK (i)");body.addView(info);info.setOnClickListener(v->infoDialog());
-        Button upd=button("CEK PEMBARUAN");body.addView(upd);upd.setOnClickListener(v->checkUpdate());
-        if(admin){Button panel=button("PANEL ADMIN");body.addView(panel);panel.setOnClickListener(v->adminPanel());}
+        TextView upd=button("CEK PEMBARUAN");body.addView(upd);upd.setOnClickListener(v->checkUpdate());
+        if(admin){TextView panel=button("PANEL ADMIN");body.addView(panel);panel.setOnClickListener(v->adminPanel());}
     }
 
     private void adminPanel(){
@@ -205,7 +208,7 @@ public class MainActivity extends AppCompatActivity {
         db.collection("winners").orderBy("declaredAt",Query.Direction.DESCENDING).limit(1).get().addOnSuccessListener(s->{if(s.isEmpty())card("JUARA TERBARU","Belum ada pemenang yang diumumkan.");else card("JUARA 1",s.getDocuments().get(0).getString("teamName"));});
     }
 
-    private void signIn(){startActivityForResult(googleClient.getSignInIntent(),RC_SIGN_IN);}
+    private void signIn(){if(googleClient==null){toast("Konfigurasi Firebase Google belum dipasang.");return;}startActivityForResult(googleClient.getSignInIntent(),RC_SIGN_IN);}
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
         super.onActivityResult(requestCode,resultCode,data);if(requestCode!=RC_SIGN_IN)return;
         try{GoogleSignInAccount a=GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
