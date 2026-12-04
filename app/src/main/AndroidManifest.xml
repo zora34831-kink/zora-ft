@@ -7,6 +7,7 @@
         android:label="ZORA FT"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="false">
+        <service android:name=".ZoraMessagingService" android:exported="false"><intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter></service>
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
