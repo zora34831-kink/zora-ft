@@ -264,11 +264,20 @@ public class MainActivity extends AppCompatActivity {
         toast("Memeriksa pembaruan...");
         new Thread(()->{try{
             java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL("https://raw.githubusercontent.com/zora34831-kink/zora-ft/main/update.json").openConnection();
-            c.setConnectTimeout(10000);c.setReadTimeout(10000);java.io.BufferedReader r=new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream()));
+            c.setConnectTimeout(10000);c.setReadTimeout(10000);
+            int status=c.getResponseCode();if(status!=200)throw new Exception("HTTP "+status);
+            java.io.BufferedReader r=new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream(),"UTF-8"));
             StringBuilder b=new StringBuilder();String line;while((line=r.readLine())!=null)b.append(line);r.close();c.disconnect();
-            org.json.JSONObject j=new org.json.JSONObject(b.toString());String v=j.optString("version","1.0.0"),notes=j.optString("notes","Tidak ada catatan."),url=j.optString("download_url","");
-            runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Pembaruan ZORA FT").setMessage("Versi terbaru: "+v+"\n\n"+notes)
-                .setPositiveButton(url.isEmpty()?"TUTUP":"UNDUH",(d,w)->{if(!url.isEmpty())startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}).setNegativeButton("TUTUP",null).show());
+            org.json.JSONObject j=new org.json.JSONObject(b.toString());
+            String v=j.optString("version","1.0.0"),notes=j.optString("notes","Tidak ada catatan."),url=j.optString("download_url","");
+            int latestCode=j.optInt("version_code",0);boolean available=latestCode>BuildConfig.VERSION_CODE;
+            runOnUiThread(()->{
+                String message=available?"Pembaruan tersedia.\nVersi terbaru: "+v:"ZORA FT sudah menggunakan versi terbaru.\nVersi terpasang: "+BuildConfig.VERSION_NAME;
+                message+="\n\nCatatan pembaruan:\n"+notes;
+                AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(available?"Pembaruan tersedia":"Tidak ada pembaruan").setMessage(message);
+                if(available&&!url.isEmpty())dialog.setPositiveButton("UNDUH APK",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url))));
+                dialog.setNegativeButton("TUTUP",null).show();
+            });
         }catch(Exception e){runOnUiThread(()->toast("Tidak dapat memeriksa pembaruan. Coba lagi nanti."));}}).start();
     }
 
