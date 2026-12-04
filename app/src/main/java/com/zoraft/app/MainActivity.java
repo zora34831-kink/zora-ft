@@ -136,6 +136,13 @@ public class MainActivity extends AppCompatActivity {
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,5,0,5);messages.addView(t,lp);
                 if(admin){t.setOnLongClickListener(v->{new AlertDialog.Builder(this).setMessage("Hapus pesan ini?").setPositiveButton("Hapus",(a,b)->d.getReference().delete()).setNegativeButton("Batal",null).show();return true;});}}
         });
+        card("GRUP PRIVAT","Grup hanya terlihat oleh anggota yang ditambahkan admin.");
+        LinearLayout groupList=new LinearLayout(this);groupList.setOrientation(1);body.addView(groupList);
+        if(groupListener!=null)groupListener.remove();
+        Query groupsQuery=admin?db.collection("private_groups"):db.collection("private_groups").whereArrayContains("memberUids",uid);
+        groupListener=groupsQuery.addSnapshotListener((gs,ge)->{
+            if(gs==null)return;groupList.removeAllViews();
+            for(DocumentSnapshot gd:gs.getDocuments()){TextView item=button(gd.getString("name")==null?"Grup privat":gd.getString("name"));groupList.addView(item);item.setOnClickListener(v->openGroupChat(gd.getId(),gd.getString("name")));}});
         card("PESAN ADMIN","Untuk menghubungi admin secara pribadi, buka Profil lalu pilih Hubungi Admin.");
     }
 
@@ -151,7 +158,7 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void adminPanel(){
-        new AlertDialog.Builder(this).setTitle("Panel Admin").setItems(new String[]{"Buat jadwal FT","Atur pemenang / klasemen","Kelola grup privat"},(d,w)->{if(w==0)addScheduleDialog();if(w==1)winnerDialog();if(w==2)groupDialog();}).show();
+        new AlertDialog.Builder(this).setTitle("Panel Admin").setItems(new String[]{"Buat jadwal FT","Atur pemenang / klasemen","Kelola grup privat","Kotak pesan pengguna"},(d,w)->{if(w==0)addScheduleDialog();if(w==1)winnerDialog();if(w==2)groupDialog();if(w==3)adminInbox();}).show();
     }
 
     private void addScheduleDialog(){
@@ -174,6 +181,42 @@ public class MainActivity extends AppCompatActivity {
             Map<String,Object> champ=new HashMap<>();champ.put("teamName",name);champ.put("declaredAt",FieldValue.serverTimestamp());
             db.collection("winners").add(champ);
         }).setNegativeButton("BATAL",null).show();
+    }
+
+    private void openGroupChat(String groupId,String groupName){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(16,8,16,8);
+        LinearLayout messages=new LinearLayout(this);messages.setOrientation(1);ScrollView sc=new ScrollView(this);sc.addView(messages);box.addView(sc,new LinearLayout.LayoutParams(-1,280));
+        EditText input=edit("Tulis pesan grup");box.addView(input);
+        ListenerRegistration listener=db.collection("private_groups").document(groupId).collection("messages").orderBy("createdAt").limit(100).addSnapshotListener((s,e)->{
+            if(s==null)return;messages.removeAllViews();for(DocumentSnapshot m:s.getDocuments()){TextView t=new TextView(this);t.setText(m.getString("senderName")+": "+m.getString("text"));t.setTextColor(fg);t.setPadding(12,10,12,10);messages.addView(t);}});
+        new AlertDialog.Builder(this).setTitle(groupName==null?"Grup privat":groupName).setView(box)
+            .setPositiveButton("KIRIM",(d,w)->{String value=input.getText().toString().trim();if(value.isEmpty())return;
+                Map<String,Object> m=new HashMap<>();m.put("senderUid",uid);m.put("senderName",displayName);m.put("text",value);m.put("createdAt",FieldValue.serverTimestamp());
+                db.collection("private_groups").document(groupId).collection("messages").add(m).addOnFailureListener(e->toast("Pesan gagal dikirim."));})
+            .setNegativeButton("TUTUP",(d,w)->listener.remove()).setOnCancelListener(d->listener.remove()).show();
+    }
+
+    private void adminInbox(){
+        if(!admin){toast("Akses khusus admin.");return;}
+        db.collection("admin_conversations").get().addOnSuccessListener(s->{
+            List<String> ids=new ArrayList<>();List<String> labels=new ArrayList<>();
+            for(DocumentSnapshot d:s.getDocuments()){ids.add(d.getId());labels.add(d.getString("userUid")==null?d.getId():d.getString("userUid"));}
+            if(ids.isEmpty()){toast("Belum ada pesan masuk.");return;}
+            new AlertDialog.Builder(this).setTitle("Pesan pengguna").setItems(labels.toArray(new String[0]),(d,w)->adminReply(ids.get(w))).show();
+        }).addOnFailureListener(e->toast("Tidak dapat memuat pesan."));
+    }
+
+    private void adminReply(String conversationId){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(16,8,16,8);
+        TextView history=new TextView(this);history.setTextColor(fg);ScrollView sc=new ScrollView(this);sc.addView(history);box.addView(sc,new LinearLayout.LayoutParams(-1,250));
+        EditText input=edit("Balas pesan pengguna");box.addView(input);
+        ListenerRegistration listener=db.collection("admin_conversations").document(conversationId).collection("messages").orderBy("createdAt").limit(100).addSnapshotListener((s,e)->{
+            if(s==null)return;StringBuilder b=new StringBuilder();for(DocumentSnapshot m:s.getDocuments())b.append(m.getString("senderName")).append(": ").append(m.getString("text")).append("\\n\\n");history.setText(b.toString());});
+        new AlertDialog.Builder(this).setTitle("Percakapan pengguna").setView(box).setPositiveButton("KIRIM BALASAN",(d,w)->{
+            String value=input.getText().toString().trim();if(value.isEmpty())return;
+            Map<String,Object> m=new HashMap<>();m.put("senderUid",uid);m.put("senderName","Admin");m.put("text",value);m.put("createdAt",FieldValue.serverTimestamp());
+            db.collection("admin_conversations").document(conversationId).collection("messages").add(m).addOnFailureListener(e->toast("Balasan gagal dikirim."));
+        }).setNegativeButton("TUTUP",(d,w)->listener.remove()).setOnCancelListener(d->listener.remove()).show();
     }
 
     private void groupDialog(){
