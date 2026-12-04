@@ -3,167 +3,238 @@ package com.zoraft.app;
 import android.app.*;
 import android.os.*;
 import android.content.*;
-import android.graphics.Typeface;
-import android.graphics.Color;
+import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.view.*;
 import android.widget.*;
 import androidx.appcompat.app.AppCompatActivity;
-import org.json.JSONObject;
-import java.net.*;
-import java.io.*;
+import com.google.android.gms.auth.api.signin.*;
+import com.google.android.gms.common.api.ApiException;
+import com.google.firebase.auth.*;
+import com.google.firebase.firestore.*;
+import com.google.firebase.storage.*;
+import java.util.*;
+import java.text.*;
 
 public class MainActivity extends AppCompatActivity {
-    private LinearLayout root, nav;
+    private static final int RC_SIGN_IN = 701;
+    private FirebaseAuth auth;
+    private FirebaseFirestore db;
+    private GoogleSignInClient googleClient;
+    private LinearLayout root, nav, body;
     private FrameLayout content;
-    private boolean light = false;
+    private boolean light;
+    private boolean admin;
     private String page = "Beranda";
-    private final String[] pages = {"Beranda", "Jadwal", "Klasemen", "Chat", "Profil"};
-    private int bg, panel, fg, muted, line;
+    private String uid = "";
+    private String displayName = "Pengguna";
+    private String photoUrl = "";
+    private ListenerRegistration chatListener, scheduleListener, rankListener, groupListener;
+    private int bg, panel, fg, muted, stroke;
+    private final String[] pages = {"Beranda","Jadwal","Klasemen","Chat","Profil"};
 
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
+    @Override public void onCreate(Bundle b) {
+        super.onCreate(b);
         setContentView(R.layout.activity_main);
-        root = findViewById(R.id.rootLayout);
-        nav = findViewById(R.id.navigationBar);
-        content = findViewById(R.id.contentFrame);
-        light = getPreferences(0).getBoolean("light_theme", false);
-        findViewById(R.id.themeButton).setOnClickListener(v -> {
-            light = !light;
-            getPreferences(0).edit().putBoolean("light_theme", light).apply();
-            render();
-        });
-        render();
+        root=findViewById(R.id.rootLayout); nav=findViewById(R.id.navigationBar); content=findViewById(R.id.contentFrame);
+        light=getPreferences(0).getBoolean("light_theme",false);
+        findViewById(R.id.themeButton).setOnClickListener(v->{light=!light;getPreferences(0).edit().putBoolean("light_theme",light).apply();render();});
+        auth=FirebaseAuth.getInstance(); db=FirebaseFirestore.getInstance();
+        GoogleSignInOptions options=new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestIdToken(getString(R.string.default_web_client_id)).requestEmail().build();
+        googleClient=GoogleSignIn.getClient(this,options);
+        if(auth.getCurrentUser()!=null) loadAccount(); else render();
     }
 
-    private void colors() {
-        bg = light ? Color.rgb(246,246,246) : Color.rgb(8,8,8);
-        panel = light ? Color.WHITE : Color.rgb(24,24,24);
-        fg = light ? Color.rgb(15,15,15) : Color.WHITE;
-        muted = light ? Color.rgb(105,105,105) : Color.rgb(165,165,165);
-        line = light ? Color.rgb(225,225,225) : Color.rgb(55,55,55);
+    private void loadAccount(){
+        FirebaseUser u=auth.getCurrentUser(); if(u==null)return;
+        uid=u.getUid(); displayName=u.getDisplayName()==null?"Pengguna":u.getDisplayName();
+        photoUrl=u.getPhotoUrl()==null?"":u.getPhotoUrl().toString();
+        u.getIdToken(true).addOnSuccessListener(token->{admin=Boolean.TRUE.equals(token.getClaims().get("admin"));render();})
+          .addOnFailureListener(e->{admin=false;render();});
     }
 
-    private void render() {
-        colors();
-        root.setBackgroundColor(bg);
-        TextView title = findViewById(R.id.appTitle);
-        title.setTextColor(fg);
-        TextView theme = findViewById(R.id.themeButton);
-        theme.setTextColor(fg);
-        theme.setBackground(round(panel, 22, line));
+    private void setColors(){
+        bg=light?Color.rgb(247,247,247):Color.rgb(8,8,8);
+        panel=light?Color.WHITE:Color.rgb(25,25,25);
+        fg=light?Color.rgb(12,12,12):Color.WHITE;
+        muted=light?Color.rgb(105,105,105):Color.rgb(170,170,170);
+        stroke=light?Color.rgb(225,225,225):Color.rgb(58,58,58);
+    }
+
+    private void render(){
+        setColors(); root.setBackgroundColor(bg);
+        TextView title=findViewById(R.id.appTitle); title.setTextColor(fg);
+        TextView theme=findViewById(R.id.themeButton); theme.setTextColor(fg); theme.setBackground(round(panel,24,stroke));
         nav.removeAllViews();
-        for (String p : pages) {
-            TextView b = new TextView(this);
-            b.setText(p);
-            b.setTextSize(13);
-            b.setTypeface(null, Typeface.BOLD);
-            b.setTextColor(page.equals(p) ? (light ? Color.WHITE : Color.BLACK) : muted);
-            b.setGravity(Gravity.CENTER);
-            b.setPadding(17, 14, 17, 14);
-            b.setBackground(round(page.equals(p) ? fg : panel, 22, line));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-            lp.setMargins(0, 12, 8, 0);
-            nav.addView(b, lp);
-            b.setOnClickListener(v -> { page = p; render(); });
-        }
-        content.removeAllViews();
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(body);
-        content.addView(scroll);
-        if (page.equals("Beranda")) home(body);
-        else if (page.equals("Jadwal")) schedule(body);
-        else if (page.equals("Klasemen")) leaderboard(body);
-        else if (page.equals("Chat")) chat(body);
-        else profile(body);
+        for(String p:pages){TextView t=new TextView(this);t.setText(p);t.setTextSize(13);t.setTypeface(null,1);t.setGravity(17);t.setPadding(16,13,16,13);
+            t.setTextColor(page.equals(p)?(light?Color.WHITE:Color.BLACK):muted);t.setBackground(round(page.equals(p)?fg:panel,24,stroke));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.setMargins(0,10,8,0);nav.addView(t,lp);t.setOnClickListener(v->{page=p;render();});}
+        content.removeAllViews();ScrollView sc=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);body.setPadding(0,0,0,24);sc.addView(body);content.addView(sc);
+        if(page.equals("Beranda"))home();else if(page.equals("Jadwal"))schedule();else if(page.equals("Klasemen"))leaderboard();else if(page.equals("Chat"))chat();else profile();
     }
 
-    private void home(LinearLayout body) {
-        addText(body, "TURNAMEN FREE FIRE", 12, muted, true);
-        addText(body, "Selamat datang di ZORA FT", 27, fg, true);
-        addText(body, "Pusat turnamen Clash Squad dalam satu aplikasi.", 14, muted, false);
-        card(body, "JADWAL BERIKUTNYA", "Belum ada pertandingan. Jadwal akan ditampilkan setelah admin menerbitkannya.");
-        card(body, "JUARA TERBARU", "Belum ada pemenang yang diumumkan.");
-        card(body, "KOMUNITAS", "Gabung percakapan melalui Chat Global.");
-        card(body, "TENTANG APLIKASI", "ZORA FT  •  Versi 1.0.0  •  Pengembang Zora Dev");
-        Button info = new Button(this); info.setText("INFO APK (i)"); body.addView(info);
-        info.setOnClickListener(v -> new AlertDialog.Builder(this).setTitle("Tentang ZORA FT").setMessage("ZORA FT\nAplikasi turnamen Free Fire Clash Squad.\nPengembang: Zora Dev\nVersi: 1.0.0").setPositiveButton("Tutup", null).show());
-        Button update = new Button(this); update.setText("CEK PEMBARUAN"); body.addView(update);
-        update.setOnClickListener(v -> checkUpdate());
+    private void home(){
+        text("TURNAMEN FREE FIRE",12,muted,true);text("ZORA FT",32,fg,true);
+        text("Tempat bertanding dan berkembang bersama.",14,muted,false);
+        card("FORMAT TURNAMEN","Clash Squad • BO1 • 4 tim • Sistem gugur");
+        listenHomeSchedule(); listenHomeWinner();
+        card("KOMUNITAS","Bergabunglah dalam Chat Global dan grup khusus.");
+        card("PENGEMBANG","Zora Dev");
+        Button info=button("INFO APK (i)");body.addView(info);info.setOnClickListener(v->infoDialog());
+        Button update=button("CEK PEMBARUAN");body.addView(update);update.setOnClickListener(v->checkUpdate());
+        if(auth.getCurrentUser()==null){Button login=button("MASUK DENGAN GOOGLE");body.addView(login);login.setOnClickListener(v->signIn());}
     }
 
-    private void schedule(LinearLayout body) {
-        addText(body, "JADWAL FT", 25, fg, true);
-        addText(body, "Pertandingan Clash Squad • BO1 • 4 tim", 14, muted, false);
-        card(body, "BELUM ADA JADWAL", "Jadwal pertandingan akan muncul di sini setelah dibuat oleh admin.");
-    }
-
-    private void leaderboard(LinearLayout body) {
-        addText(body, "KLASEMEN", 25, fg, true);
-        addText(body, "Urutan berdasarkan jumlah kemenangan terbanyak.", 14, muted, false);
-        card(body, "BELUM ADA DATA", "Klasemen akan terisi setelah hasil pertandingan diumumkan.");
-    }
-
-    private void chat(LinearLayout body) {
-        addText(body, "CHAT GLOBAL", 25, fg, true);
-        addText(body, "Ruang percakapan seluruh peserta ZORA FT.", 14, muted, false);
-        card(body, "CHAT BELUM TERHUBUNG", "Pesan langsung memerlukan konfigurasi Firebase dan aturan akses sebelum dapat digunakan.");
-    }
-
-    private void profile(LinearLayout body) {
-        addText(body, "PROFIL", 25, fg, true);
-        card(body, "AKUN PENGGUNA", "Masuk dengan akun Google akan diaktifkan setelah konfigurasi Firebase Authentication ditambahkan.");
-        card(body, "PENGATURAN TAMPILAN", "Gunakan tombol GANTI TEMA untuk beralih antara mode hitam dan putih. Pilihan tersimpan otomatis.");
-        card(body, "INFO APK", "ZORA FT\nPengembang: Zora Dev\nVersi: 1.0.0");
-        Button update = new Button(this); update.setText("CEK PEMBARUAN"); body.addView(update);
-        update.setOnClickListener(v -> checkUpdate());
-    }
-
-    private void card(LinearLayout body, String heading, String detail) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(18,18,18,18);
-        box.setBackground(round(panel, 22, line));
-        TextView h = new TextView(this); h.setText(heading); h.setTextColor(fg); h.setTextSize(12); h.setTypeface(null, Typeface.BOLD);
-        TextView d = new TextView(this); d.setText(detail); d.setTextColor(muted); d.setTextSize(14); d.setPadding(0,9,0,0);
-        box.addView(h); box.addView(d);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,14,0,0);
-        body.addView(box, lp);
-    }
-
-    private void addText(LinearLayout body, String value, int size, int color, boolean bold) {
-        TextView t = new TextView(this); t.setText(value); t.setTextSize(size); t.setTextColor(color);
-        if (bold) t.setTypeface(null, Typeface.BOLD);
-        t.setPadding(0,8,0,5); body.addView(t);
-    }
-
-    private GradientDrawable round(int color, int radius, int stroke) {
-        GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(radius);
-        d.setStroke(1, stroke); return d;
-    }
-
-    private void checkUpdate() {
-        Toast.makeText(this, "Memeriksa pembaruan...", Toast.LENGTH_SHORT).show();
-        new Thread(() -> {
-            try {
-                URL url = new URL("https://raw.githubusercontent.com/zora34831-kink/zora-ft/main/update.json");
-                HttpURLConnection c = (HttpURLConnection) url.openConnection();
-                c.setConnectTimeout(8000); c.setReadTimeout(8000);
-                BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream()));
-                StringBuilder s = new StringBuilder(); String x;
-                while ((x = r.readLine()) != null) s.append(x);
-                r.close(); c.disconnect();
-                JSONObject data = new JSONObject(s.toString());
-                String latest = data.optString("version", "1.0.0");
-                String notes = data.optString("notes", "Tidak ada catatan.");
-                runOnUiThread(() -> new AlertDialog.Builder(this).setTitle("Pembaruan ZORA FT")
-                    .setMessage("Versi terbaru: " + latest + "\n\n" + notes + "\n\nTautan: " + data.optString("download_url", "Belum tersedia"))
-                    .setPositiveButton("Tutup", null).show());
-            } catch (Exception e) {
-                runOnUiThread(() -> Toast.makeText(this, "Pemeriksaan gagal. Periksa koneksi internet atau manifest.", Toast.LENGTH_LONG).show());
+    private void schedule(){
+        text("JADWAL FT",27,fg,true);text("Pertandingan Clash Squad • BO1",14,muted,false);
+        if(admin){Button add=button("TAMBAH JADWAL");body.addView(add);add.setOnClickListener(v->addScheduleDialog());}
+        if(scheduleListener!=null)scheduleListener.remove();
+        scheduleListener=db.collection("tournaments").orderBy("dateTime",Query.Direction.ASCENDING).addSnapshotListener((snap,e)->{
+            if(e!=null||snap==null)return; if(!page.equals("Jadwal"))return;
+            body.removeAllViews();text("JADWAL FT",27,fg,true);text("Pertandingan Clash Squad • BO1",14,muted,false);
+            if(admin){Button a=button("TAMBAH JADWAL");body.addView(a);a.setOnClickListener(v->addScheduleDialog());}
+            if(snap.isEmpty())card("BELUM ADA JADWAL","Jadwal akan ditampilkan setelah admin menerbitkannya.");
+            for(DocumentSnapshot d:snap.getDocuments()){
+                String date=d.getString("dateTime"),teams=d.getString("teams"),status=d.getString("status");
+                card(d.getString("title")==null?"Pertandingan":d.getString("title"),(date==null?"Waktu belum ditentukan":date)+"\n"+(teams==null?"Empat tim":teams)+"\n"+(status==null?"Terjadwal":status));
+                if(d.getString("roomId")!=null && (admin || Boolean.TRUE.equals(d.getBoolean("roomVisible"))))
+                    card("INFORMASI ROOM","ID: "+d.getString("roomId")+"\nKata sandi: "+(d.getString("roomPassword")==null?"—":d.getString("roomPassword")));
             }
-        }).start();
+        });
     }
+
+    private void leaderboard(){
+        text("KLASEMEN",27,fg,true);text("Peringkat berdasarkan jumlah kemenangan.",14,muted,false);
+        if(rankListener!=null)rankListener.remove();
+        rankListener=db.collection("leaderboard").orderBy("wins",Query.Direction.DESCENDING).addSnapshotListener((snap,e)->{
+            if(e!=null||snap==null||!page.equals("Klasemen"))return;
+            body.removeAllViews();text("KLASEMEN",27,fg,true);text("Peringkat berdasarkan jumlah kemenangan.",14,muted,false);
+            if(snap.isEmpty())card("BELUM ADA DATA","Klasemen akan terisi setelah hasil pertandingan dicatat admin.");
+            int n=1;for(DocumentSnapshot d:snap.getDocuments()){card("#"+(n++)+"  "+d.getString("teamName"),"Jumlah kemenangan: "+d.getLong("wins"));}
+        });
+    }
+
+    private void chat(){
+        text("CHAT GLOBAL",27,fg,true);
+        if(auth.getCurrentUser()==null){card("MASUK DIPERLUKAN","Masuk dengan Google untuk membaca dan mengirim pesan.");Button l=button("MASUK DENGAN GOOGLE");body.addView(l);l.setOnClickListener(v->signIn());return;}
+        LinearLayout messages=new LinearLayout(this);messages.setOrientation(1);body.addView(messages);
+        EditText input=edit("Tulis pesan...");
+        Button send=button("KIRIM PESAN");body.addView(input);body.addView(send);
+        send.setOnClickListener(v->{String s=input.getText().toString().trim();if(s.isEmpty())return;
+            Map<String,Object> m=new HashMap<>();m.put("uid",uid);m.put("name",displayName);m.put("text",s);m.put("createdAt",FieldValue.serverTimestamp());
+            db.collection("global_chat").add(m).addOnSuccessListener(x->input.setText("")).addOnFailureListener(x->toast("Pesan gagal dikirim. Periksa aturan Firebase."));});
+        if(chatListener!=null)chatListener.remove();
+        chatListener=db.collection("global_chat").orderBy("createdAt",Query.Direction.ASCENDING).limit(100).addSnapshotListener((snap,e)->{
+            if(e!=null||snap==null)return;messages.removeAllViews();
+            for(DocumentSnapshot d:snap.getDocuments()){String name=d.getString("name"),msg=d.getString("text");TextView t=new TextView(this);
+                t.setText((name==null?"Pengguna":name)+"\n"+(msg==null?"":msg));t.setTextColor(fg);t.setTextSize(14);t.setPadding(14,12,14,12);t.setBackground(round(panel,18,stroke));
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,5,0,5);messages.addView(t,lp);
+                if(admin){t.setOnLongClickListener(v->{new AlertDialog.Builder(this).setMessage("Hapus pesan ini?").setPositiveButton("Hapus",(a,b)->d.getReference().delete()).setNegativeButton("Batal",null).show();return true;});}}
+        });
+        card("PESAN ADMIN","Untuk menghubungi admin secara pribadi, buka Profil lalu pilih Hubungi Admin.");
+    }
+
+    private void profile(){
+        text("PROFIL",27,fg,true);
+        if(auth.getCurrentUser()==null){card("BELUM MASUK","Masuk menggunakan akun Google untuk memakai fitur komunitas.");Button l=button("MASUK DENGAN GOOGLE");body.addView(l);l.setOnClickListener(v->signIn());}
+        else{card("AKUN",displayName+"\n"+auth.getCurrentUser().getEmail());Button out=button("KELUAR");body.addView(out);out.setOnClickListener(v->{auth.signOut();googleClient.signOut();admin=false;render();});}
+        card("TAMPILAN","Mode hitam atau putih dapat diganti kapan saja melalui tombol GANTI TEMA.");
+        Button help=button("HUBUNGI ADMIN");body.addView(help);help.setOnClickListener(v->adminChatDialog());
+        Button info=button("INFO APK (i)");body.addView(info);info.setOnClickListener(v->infoDialog());
+        Button upd=button("CEK PEMBARUAN");body.addView(upd);upd.setOnClickListener(v->checkUpdate());
+        if(admin){Button panel=button("PANEL ADMIN");body.addView(panel);panel.setOnClickListener(v->adminPanel());}
+    }
+
+    private void adminPanel(){
+        new AlertDialog.Builder(this).setTitle("Panel Admin").setItems(new String[]{"Buat jadwal FT","Atur pemenang / klasemen","Kelola grup privat"},(d,w)->{if(w==0)addScheduleDialog();if(w==1)winnerDialog();if(w==2)groupDialog();}).show();
+    }
+
+    private void addScheduleDialog(){
+        LinearLayout box=new LinearLayout(this);box.setPadding(20,8,20,8);box.setOrientation(1);
+        EditText title=edit("Nama pertandingan");EditText when=edit("Tanggal dan waktu");EditText teams=edit("Nama empat tim");EditText room=edit("ID room (opsional)");EditText pass=edit("Kata sandi room (opsional)");
+        box.addView(title);box.addView(when);box.addView(teams);box.addView(room);box.addView(pass);
+        new AlertDialog.Builder(this).setTitle("Jadwal baru").setView(box).setPositiveButton("SIMPAN",(d,w)->{
+            Map<String,Object> m=new HashMap<>();m.put("title",title.getText().toString());m.put("dateTime",when.getText().toString());m.put("teams",teams.getText().toString());m.put("roomId",room.getText().toString());m.put("roomPassword",pass.getText().toString());m.put("roomVisible",false);m.put("status","Terjadwal");m.put("createdAt",FieldValue.serverTimestamp());
+            db.collection("tournaments").add(m).addOnFailureListener(e->toast("Gagal menyimpan jadwal."));
+        }).setNegativeButton("BATAL",null).show();
+    }
+
+    private void winnerDialog(){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(20,8,20,8);
+        EditText team=edit("Nama tim pemenang");EditText wins=edit("Jumlah kemenangan");box.addView(team);box.addView(wins);
+        new AlertDialog.Builder(this).setTitle("Catat pemenang").setView(box).setPositiveButton("SIMPAN",(d,w)->{
+            String name=team.getText().toString().trim();long count=1;try{count=Long.parseLong(wins.getText().toString());}catch(Exception ignored){}
+            Map<String,Object> data=new HashMap<>();data.put("teamName",name);data.put("wins",count);
+            db.collection("leaderboard").document(name.toLowerCase(Locale.ROOT).replace(" ","_")).set(data).addOnFailureListener(e->toast("Gagal menyimpan klasemen."));
+            Map<String,Object> champ=new HashMap<>();champ.put("teamName",name);champ.put("declaredAt",FieldValue.serverTimestamp());
+            db.collection("winners").add(champ);
+        }).setNegativeButton("BATAL",null).show();
+    }
+
+    private void groupDialog(){
+        LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(20,8,20,8);
+        EditText name=edit("Nama grup");EditText members=edit("UID anggota, pisahkan dengan koma");box.addView(name);box.addView(members);
+        new AlertDialog.Builder(this).setTitle("Buat grup privat").setView(box).setPositiveButton("BUAT",(d,w)->{
+            List<String> ids=new ArrayList<>();for(String id:members.getText().toString().split(",")){if(!id.trim().isEmpty())ids.add(id.trim());}
+            Map<String,Object> g=new HashMap<>();g.put("name",name.getText().toString());g.put("memberUids",ids);g.put("createdBy",uid);g.put("createdAt",FieldValue.serverTimestamp());
+            db.collection("private_groups").add(g).addOnFailureListener(e->toast("Gagal membuat grup. Pastikan akun admin."));
+        }).setNegativeButton("BATAL",null).show();
+    }
+
+    private void adminChatDialog(){
+        if(auth.getCurrentUser()==null){toast("Masuk terlebih dahulu.");return;}
+        String conversation=uid;
+        LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(18,8,18,8);
+        TextView history=new TextView(this);history.setTextColor(fg);ScrollView sc=new ScrollView(this);sc.addView(history);box.addView(sc,new LinearLayout.LayoutParams(-1,260));
+        EditText msg=edit("Tulis pesan untuk admin");box.addView(msg);
+        db.collection("admin_conversations").document(conversation).collection("messages").orderBy("createdAt").limit(100).addSnapshotListener((s,e)->{
+            if(s==null)return;StringBuilder b=new StringBuilder();for(DocumentSnapshot x:s.getDocuments())b.append(x.getString("senderName")).append(": ").append(x.getString("text")).append("\n\n");history.setText(b.toString());});
+        new AlertDialog.Builder(this).setTitle("Hubungi Admin").setView(box).setPositiveButton("KIRIM",(d,w)->{
+            Map<String,Object> m=new HashMap<>();m.put("senderUid",uid);m.put("senderName",displayName);m.put("text",msg.getText().toString());m.put("createdAt",FieldValue.serverTimestamp());
+            db.collection("admin_conversations").document(conversation).set(Collections.singletonMap("userUid",uid),SetOptions.merge());
+            db.collection("admin_conversations").document(conversation).collection("messages").add(m).addOnFailureListener(e->toast("Pesan gagal dikirim."));
+        }).setNegativeButton("TUTUP",null).show();
+    }
+
+    private void listenHomeSchedule(){
+        db.collection("tournaments").orderBy("dateTime").limit(1).get().addOnSuccessListener(s->{if(s.isEmpty())return;DocumentSnapshot d=s.getDocuments().get(0);card("JADWAL BERIKUTNYA",(d.getString("title")==null?"Pertandingan":d.getString("title"))+"\n"+d.getString("dateTime"));});
+    }
+    private void listenHomeWinner(){
+        db.collection("winners").orderBy("declaredAt",Query.Direction.DESCENDING).limit(1).get().addOnSuccessListener(s->{if(s.isEmpty())card("JUARA TERBARU","Belum ada pemenang yang diumumkan.");else card("JUARA 1",s.getDocuments().get(0).getString("teamName"));});
+    }
+
+    private void signIn(){startActivityForResult(googleClient.getSignInIntent(),RC_SIGN_IN);}
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);if(requestCode!=RC_SIGN_IN)return;
+        try{GoogleSignInAccount a=GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
+            AuthCredential c=GoogleAuthProvider.getCredential(a.getIdToken(),null);
+            auth.signInWithCredential(c).addOnSuccessListener(x->{loadAccount();toast("Berhasil masuk.");}).addOnFailureListener(e->toast("Login gagal: "+e.getMessage()));
+        }catch(Exception e){toast("Login dibatalkan atau gagal.");}
+    }
+
+    private void checkUpdate(){
+        toast("Memeriksa pembaruan...");
+        new Thread(()->{try{
+            java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL("https://raw.githubusercontent.com/zora34831-kink/zora-ft/main/update.json").openConnection();
+            c.setConnectTimeout(10000);c.setReadTimeout(10000);java.io.BufferedReader r=new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream()));
+            StringBuilder b=new StringBuilder();String line;while((line=r.readLine())!=null)b.append(line);r.close();c.disconnect();
+            org.json.JSONObject j=new org.json.JSONObject(b.toString());String v=j.optString("version","1.0.0"),notes=j.optString("notes","Tidak ada catatan."),url=j.optString("download_url","");
+            runOnUiThread(()->new AlertDialog.Builder(this).setTitle("Pembaruan ZORA FT").setMessage("Versi terbaru: "+v+"\n\n"+notes)
+                .setPositiveButton(url.isEmpty()?"TUTUP":"UNDUH",(d,w)->{if(!url.isEmpty())startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}).setNegativeButton("TUTUP",null).show());
+        }catch(Exception e){runOnUiThread(()->toast("Tidak dapat memeriksa pembaruan. Coba lagi nanti."));}}).start();
+    }
+
+    private void infoDialog(){new AlertDialog.Builder(this).setTitle("Tentang ZORA FT").setMessage("ZORA FT\nAplikasi turnamen Free Fire Clash Squad.\nPengembang: Zora Dev\nVersi: 1.0.0\n\nChat, jadwal, dan klasemen menggunakan layanan daring.").setPositiveButton("TUTUP",null).show();}
+    private TextView button(String s){TextView b=new TextView(this);b.setText(s);b.setTextColor(light?Color.WHITE:Color.BLACK);b.setTextSize(13);b.setTypeface(null,1);b.setGravity(17);b.setPadding(18,14,18,14);b.setBackground(round(fg,18,stroke));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,12,0,0);b.setLayoutParams(lp);return b;}
+    private EditText edit(String hint){EditText e=new EditText(this);e.setSingleLine(false);e.setHint(hint);e.setTextColor(fg);e.setHintTextColor(muted);e.setPadding(12,10,12,10);return e;}
+    private void card(String h,String d){LinearLayout box=new LinearLayout(this);box.setOrientation(1);box.setPadding(17,16,17,16);box.setBackground(round(panel,22,stroke));
+        TextView a=new TextView(this);a.setText(h==null?"":h);a.setTextColor(fg);a.setTextSize(12);a.setTypeface(null,1);
+        TextView b=new TextView(this);b.setText(d==null?"":d);b.setTextColor(muted);b.setTextSize(14);b.setPadding(0,8,0,0);box.addView(a);box.addView(b);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,12,0,0);body.addView(box,lp);}
+    private void text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,1);t.setPadding(0,8,0,5);body.addView(t);}
+    private GradientDrawable round(int color,int radius,int border){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);d.setStroke(1,border);return d;}
+    private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
+    @Override protected void onDestroy(){super.onDestroy();if(chatListener!=null)chatListener.remove();if(scheduleListener!=null)scheduleListener.remove();if(rankListener!=null)rankListener.remove();if(groupListener!=null)groupListener.remove();}
 }
