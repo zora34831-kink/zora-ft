@@ -10,14 +10,16 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if signedIn()
         && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string
         && request.resource.data.text is string
+        && request.resource.data.text.size() > 0
         && request.resource.data.text.size() <= 1000;
       allow update, delete: if isAdmin();
     }
 
     match /tournaments/{tournamentId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow create, update, delete: if isAdmin();
     }
 
     match /leaderboard/{teamId} {
@@ -25,18 +27,54 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    match /private_groups/{groupId} {
-      allow read: if signedIn()
-        && (isAdmin() || request.auth.uid in resource.data.memberUids);
-      allow create, update, delete: if isAdmin();
+    match /winners/{winnerId} {
+      allow read: if true;
+      allow write: if isAdmin();
     }
 
-    match /admin_chats/{chatId} {
-      allow read: if signedIn()
-        && (isAdmin() || resource.data.userUid == request.auth.uid);
-      allow create: if signedIn()
-        && request.resource.data.userUid == request.auth.uid;
-      allow update, delete: if isAdmin();
+    match /private_groups/{groupId} {
+      allow read: if signedIn() &&
+        (isAdmin() || request.auth.uid in resource.data.memberUids);
+      allow create, update, delete: if isAdmin();
+
+      match /messages/{messageId} {
+        function groupMember() {
+          return signedIn() &&
+            (isAdmin() || request.auth.uid in
+              get(/databases/$(database)/documents/private_groups/$(groupId)).data.memberUids);
+        }
+        allow read: if groupMember();
+        allow create: if groupMember()
+          && request.resource.data.senderUid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 2000;
+        allow update, delete: if isAdmin();
+      }
+    }
+
+    match /admin_conversations/{conversationId} {
+      allow read: if signedIn() &&
+        (isAdmin() || resource.data.userUid == request.auth.uid);
+      allow create: if signedIn() &&
+        request.resource.data.userUid == request.auth.uid;
+      allow update: if isAdmin() ||
+        (signedIn() && resource.data.userUid == request.auth.uid
+          && request.resource.data.userUid == request.auth.uid);
+      allow delete: if isAdmin();
+
+      match /messages/{messageId} {
+        function conversationOwner() {
+          return signedIn() &&
+            (isAdmin() ||
+              get(/databases/$(database)/documents/admin_conversations/$(conversationId)).data.userUid == request.auth.uid);
+        }
+        allow read: if conversationOwner();
+        allow create: if conversationOwner()
+          && request.resource.data.senderUid == request.auth.uid
+          && request.resource.data.text is string
+          && request.resource.data.text.size() <= 2000;
+        allow update, delete: if isAdmin();
+      }
     }
 
     match /{document=**} {
