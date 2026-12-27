@@ -61,8 +61,9 @@ public class MainActivity extends AppCompatActivity {
             googleClient=GoogleSignIn.getClient(this,options);
         }
         if(auth.getCurrentUser()!=null) loadAccount(); else render();
-        root.postDelayed(()->checkUpdate(true),1800);
         registerDownloadReceiver();
+        FirebaseMessaging.getInstance().subscribeToTopic("zora_ft_all");
+        handleUpdatePush(getIntent());
     }
 
     private void loadAccount(){
@@ -280,6 +281,29 @@ public class MainActivity extends AppCompatActivity {
             AuthCredential c=GoogleAuthProvider.getCredential(a.getIdToken(),null);
             auth.signInWithCredential(c).addOnSuccessListener(x->{loadAccount();toast("Berhasil masuk.");}).addOnFailureListener(e->toast("Login gagal: "+e.getMessage()));
         }catch(Exception e){toast("Login dibatalkan atau gagal.");}
+    }
+
+    @Override protected void onNewIntent(Intent intent){
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleUpdatePush(intent);
+    }
+
+    private void handleUpdatePush(Intent intent){
+        if(intent==null || !intent.getBooleanExtra("zora_app_update",false))return;
+        String version=intent.getStringExtra("update_version");
+        String notes=intent.getStringExtra("update_notes");
+        String url=intent.getStringExtra("update_url");
+        int code=intent.getIntExtra("update_code",0);
+        if(code<=BuildConfig.VERSION_CODE || url==null || url.trim().isEmpty())return;
+        new AlertDialog.Builder(this)
+            .setTitle("APA YANG BARU? • ZORA FT "+(version==null?"":version))
+            .setMessage("Versi baru sudah tersedia.\\n\\nCatatan pembaruan:\\n"+(notes==null?"Peningkatan aplikasi.":notes))
+            .setCancelable(false)
+            .setPositiveButton("UPDATE SEKARANG",(d,w)->downloadUpdate(url,version==null?"Terbaru":version))
+            .setNegativeButton("NANTI",(d,w)->getIntent().removeExtra("zora_app_update"))
+            .show();
+        intent.removeExtra("zora_app_update");
     }
 
     private void checkUpdate(){ checkUpdate(false); }
