@@ -275,7 +275,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void signIn(){if(googleClient==null){toast("Konfigurasi Firebase Google belum dipasang.");return;}startActivityForResult(googleClient.getSignInIntent(),RC_SIGN_IN);}
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
-        super.onActivityResult(requestCode,resultCode,data);if(requestCode!=RC_SIGN_IN)return;
+        super.onActivityResult(requestCode,resultCode,data);if(requestCode==RC_INSTALL_PERMISSION){installDownloadedApk();return;}if(requestCode!=RC_SIGN_IN)return;
         try{GoogleSignInAccount a=GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
             AuthCredential c=GoogleAuthProvider.getCredential(a.getIdToken(),null);
             auth.signInWithCredential(c).addOnSuccessListener(x->{loadAccount();toast("Berhasil masuk.");}).addOnFailureListener(e->toast("Login gagal: "+e.getMessage()));
