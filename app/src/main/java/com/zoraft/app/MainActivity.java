@@ -6,6 +6,12 @@ import android.content.*;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.app.DownloadManager;
+import android.database.Cursor;
+import android.os.Environment;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.view.*;
 import android.widget.*;
 import androidx.appcompat.app.AppCompatActivity;
@@ -20,6 +26,10 @@ import java.text.*;
 
 public class MainActivity extends AppCompatActivity {
     private static final int RC_SIGN_IN = 701;
+    private static final int RC_INSTALL_PERMISSION = 702;
+    private long pendingDownloadId = -1L;
+    private Uri downloadedApkUri;
+    private BroadcastReceiver downloadReceiver;
     private FirebaseAuth auth;
     private FirebaseFirestore db;
     private GoogleSignInClient googleClient;
@@ -51,6 +61,8 @@ public class MainActivity extends AppCompatActivity {
             googleClient=GoogleSignIn.getClient(this,options);
         }
         if(auth.getCurrentUser()!=null) loadAccount(); else render();
+        root.postDelayed(()->checkUpdate(true),1800);
+        registerDownloadReceiver();
     }
 
     private void loadAccount(){
@@ -270,8 +282,10 @@ public class MainActivity extends AppCompatActivity {
         }catch(Exception e){toast("Login dibatalkan atau gagal.");}
     }
 
-    private void checkUpdate(){
-        toast("Memeriksa pembaruan...");
+    private void checkUpdate(){ checkUpdate(false); }
+
+    private void checkUpdate(boolean silent){
+        if(!silent)toast("Memeriksa pembaruan...");
         new Thread(()->{try{
             java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL("https://raw.githubusercontent.com/zora34831-kink/zora-ft/main/update.json").openConnection();
             c.setConnectTimeout(10000);c.setReadTimeout(10000);
@@ -285,10 +299,73 @@ public class MainActivity extends AppCompatActivity {
                 String message=available?"Pembaruan tersedia.\nVersi terbaru: "+v:"ZORA FT sudah menggunakan versi terbaru.\nVersi terpasang: "+BuildConfig.VERSION_NAME;
                 message+="\n\nCatatan pembaruan:\n"+notes;
                 AlertDialog.Builder dialog=new AlertDialog.Builder(this).setTitle(available?"Pembaruan tersedia":"Tidak ada pembaruan").setMessage(message);
-                if(available&&!url.isEmpty())dialog.setPositiveButton("UNDUH APK",(d,w)->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url))));
-                dialog.setNegativeButton("TUTUP",null).show();
+                if(available&&!url.isEmpty())dialog.setPositiveButton("UPDATE SEKARANG",(d,w)->downloadUpdate(url,v));
+                if(available&&url.isEmpty())message+="\\n\\nFile APK belum tersedia di server pembaruan.";
+                dialog.setNegativeButton(available?"NANTI":"TUTUP",null);
+                if(!silent || available)dialog.show();
             });
         }catch(Exception e){runOnUiThread(()->toast("Tidak dapat memeriksa pembaruan. Coba lagi nanti."));}}).start();
+    }
+
+    private void registerDownloadReceiver(){
+        downloadReceiver=new BroadcastReceiver(){
+            @Override public void onReceive(Context context,Intent intent){
+                long id=intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID,-1L);
+                if(id!=pendingDownloadId)return;
+                DownloadManager dm=(DownloadManager)getSystemService(DOWNLOAD_SERVICE);
+                DownloadManager.Query q=new DownloadManager.Query().setFilterById(id);
+                try(Cursor cursor=dm.query(q)){
+                    if(cursor!=null&&cursor.moveToFirst()){
+                        int status=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
+                        if(status==DownloadManager.STATUS_SUCCESSFUL){
+                            downloadedApkUri=dm.getUriForDownloadedFile(id);
+                            if(downloadedApkUri!=null)installDownloadedApk();
+                            else toast("APK selesai diunduh, tetapi file tidak dapat dibuka.");
+                        }else{
+                            int reason=cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON));
+                            toast("Unduhan pembaruan gagal. Kode: "+reason);
+                        }
+                    }
+                }catch(Exception e){toast("Tidak dapat memproses hasil unduhan.");}
+            }
+        };
+        IntentFilter filter=new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(downloadReceiver,filter,Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(downloadReceiver,filter);
+    }
+
+    private void downloadUpdate(String url,String version){
+        try{
+            DownloadManager dm=(DownloadManager)getSystemService(DOWNLOAD_SERVICE);
+            DownloadManager.Request request=new DownloadManager.Request(Uri.parse(url));
+            request.setTitle("ZORA FT "+version);
+            request.setDescription("Mengunduh pembaruan aplikasi...");
+            request.setMimeType("application/vnd.android.package-archive");
+            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,"ZORA-FT-update.apk");
+            pendingDownloadId=dm.enqueue(request);
+            toast("Unduhan pembaruan dimulai. Lihat notifikasi untuk progresnya.");
+        }catch(Exception e){toast("Tidak dapat memulai unduhan. Periksa tautan pembaruan.");}
+    }
+
+    private void installDownloadedApk(){
+        if(downloadedApkUri==null)return;
+        if(Build.VERSION.SDK_INT>=26&&!getPackageManager().canRequestPackageInstalls()){
+            new AlertDialog.Builder(this).setTitle("Izinkan pemasangan")
+                .setMessage("Izinkan ZORA FT memasang pembaruan dari sumber ini. Android tetap akan meminta konfirmasi sebelum memasang APK.")
+                .setPositiveButton("BUKA PENGATURAN",(d,w)->{
+                    Intent i=new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:"+getPackageName()));
+                    startActivityForResult(i,RC_INSTALL_PERMISSION);
+                }).setNegativeButton("NANTI",null).show();
+            return;
+        }
+        try{
+            Intent install=new Intent(Intent.ACTION_VIEW);
+            install.setDataAndType(downloadedApkUri,"application/vnd.android.package-archive");
+            install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(install);
+        }catch(Exception e){toast("Pemasang Android tidak dapat dibuka. APK tersimpan di folder Download.");}
     }
 
     private void infoDialog(){new AlertDialog.Builder(this).setTitle("Tentang ZORA FT").setMessage("ZORA FT\nAplikasi turnamen Free Fire Clash Squad.\nPengembang: Zora Dev\nVersi: 1.0.0\n\nChat, jadwal, dan klasemen menggunakan layanan daring.").setPositiveButton("TUTUP",null).show();}
@@ -301,5 +378,5 @@ public class MainActivity extends AppCompatActivity {
     private void text(String s,int size,int color,boolean bold){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);if(bold)t.setTypeface(null,1);t.setPadding(0,8,0,5);body.addView(t);}
     private GradientDrawable round(int color,int radius,int border){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(radius);d.setStroke(1,border);return d;}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
-    @Override protected void onDestroy(){super.onDestroy();if(chatListener!=null)chatListener.remove();if(scheduleListener!=null)scheduleListener.remove();if(rankListener!=null)rankListener.remove();if(groupListener!=null)groupListener.remove();}
+    @Override protected void onDestroy(){super.onDestroy();if(downloadReceiver!=null){try{unregisterReceiver(downloadReceiver);}catch(Exception ignored){}}if(chatListener!=null)chatListener.remove();if(scheduleListener!=null)scheduleListener.remove();if(rankListener!=null)rankListener.remove();if(groupListener!=null)groupListener.remove();}
 }
