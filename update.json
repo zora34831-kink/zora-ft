@@ -1,6 +1,6 @@
 {
-  "version": "1.0.0",
-  "version_code": 1,
-  "notes": "Rilis awal ZORA FT.",
+  "version": "1.1.0",
+  "version_code": 2,
+  "notes": "Pembaruan OTA otomatis, unduhan APK dari dalam aplikasi, dan alur pemasangan melalui konfirmasi Android.",
   "download_url": ""
 }
