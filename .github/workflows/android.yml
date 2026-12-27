@@ -94,6 +94,42 @@ jobs:
           git add update.json
           git diff --cached --quiet || (git commit -m "Activate ZORA FT OTA download URL" && git push)
 
+      - name: Notify installed app versions through Firebase
+        if: steps.signing.outputs.ready == 'true' && github.event_name != 'pull_request'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.ZORA_FT_FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "FCM push skipped: configure ZORA_FT_FIREBASE_SERVICE_ACCOUNT_JSON."
+            exit 0
+          fi
+          python3 -m pip install --quiet google-auth
+          python3 - <<'PY'
+          import json, os, urllib.request
+          from google.oauth2 import service_account
+          from google.auth.transport.requests import Request
+          info = json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])
+          credentials = service_account.Credentials.from_service_account_info(
+              info, scopes=["https://www.googleapis.com/auth/firebase.messaging"])
+          credentials.refresh(Request())
+          version = "1.1.0"
+          code = "2"
+          notes = "Pembaruan ZORA FT tersedia. Buka aplikasi untuk melihat fitur terbaru."
+          url = "https://github.com/zora34831-kink/zora-ft/releases/latest/download/ZORA-FT.apk"
+          payload = {"message": {
+              "topic": "zora_ft_all",
+              "data": {"type":"app_update","version":version,"version_code":code,
+                       "notes":notes,"download_url":url}
+          }}
+          request = urllib.request.Request(
+              "https://fcm.googleapis.com/v1/projects/zoraft-8816b/messages:send",
+              data=json.dumps(payload).encode(),
+              headers={"Authorization":"Bearer "+credentials.token,
+                       "Content-Type":"application/json"})
+          with urllib.request.urlopen(request) as response:
+              print(response.read().decode())
+          PY
+
       - name: Build debug APK
         if: steps.signing.outputs.ready != 'true'
         run: gradle --no-daemon :app:assembleDebug
